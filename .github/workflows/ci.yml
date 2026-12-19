@@ -1,0 +1,32 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  modules:
+    name: Check every module
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      # The checker is the CrowsNest binary, taken from its public image. :latest on purpose: a module has to keep
+      # working with the current CrowsNest, so a CrowsNest release that breaks one fails here.
+      # scripts/check.sh validates each module, replays its sample.log and fails on a module with no .sig.
+      # The publisher key is not in the repo, so the "signature still matches the file" step is skipped in CI.
+      - name: scripts/check.sh
+        run: |
+          docker run --rm -v "$PWD:/m:ro" --entrypoint sh ghcr.io/macleodtech/crowsnest:latest \
+            -c 'cd /m && CROWSNEST=/usr/local/bin/crowsnest sh scripts/check.sh'
